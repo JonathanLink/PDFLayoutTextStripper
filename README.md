@@ -2,6 +2,8 @@
 
 Converts a PDF file into a text file while keeping the layout of the original PDF. Useful to extract the content from a table or a form in a PDF file. PDFLayoutTextStripper is a subclass of PDFTextStripper class (from the [Apache PDFBox](https://pdfbox.apache.org/) library).
 
+[![Hacker News rank via HackerGit](https://hackergit.org/badge/JonathanLink/PDFLayoutTextStripper.svg?style=rank)](https://hackergit.org/r/JonathanLink/PDFLayoutTextStripper)
+
 <table>
   <tr>
     <td colspan="2" align="center">
