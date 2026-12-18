@@ -141,6 +141,12 @@ public class PDFLayoutTextStripper extends PDFTextStripper {
 
         while ( textIterator.hasNext() ) {
             TextPosition textPosition = (TextPosition)textIterator.next();
+            String unicode = textPosition.getUnicode();
+            if ( unicode == null || unicode.isEmpty() ) {
+                // PDFBox gives the whole /ActualText of a marked-content span to its first glyph
+                // and an empty string to the others: they have nothing to write
+                continue;
+            }
             int numberOfNewLines = this.getNumberOfNewLinesFromPreviousTextPosition(textPosition);
             if ( numberOfNewLines == 0 ) {
                 textPositionList.add(textPosition);
@@ -231,9 +237,19 @@ class TextLine {
     public void writeCharacterAtIndex(final Character character) {
         character.setIndex(this.computeIndexForCharacter(character));
         int index = character.getIndex();
-        char characterValue = character.getCharacterValue();
+        String characterValue = character.getCharacterValue();
         if ( this.indexIsInBounds(index) && this.line.charAt(index) == SPACE_CHARACTER) {
-            this.line = this.line.substring(0, index) + characterValue + this.line.substring(index + 1, this.getLineLength());
+            this.line = this.line.substring(0, index) + characterValue.charAt(0) + this.line.substring(index + 1, this.getLineLength());
+            // a ligature ("fi"), a character outside the Basic Multilingual Plane (a surrogate pair)
+            // or an /ActualText replacement has more than one char: write the rest into the following columns
+            for (int i = 1; i < characterValue.length(); i++) {
+                int nextIndex = index + i;
+                if ( !this.indexIsInBounds(nextIndex) ) {
+                    break;
+                }
+                this.line = this.line.substring(0, nextIndex) + characterValue.charAt(i) + this.line.substring(nextIndex + 1, this.getLineLength());
+                this.setLastIndex(nextIndex);
+            }
         }
     }
 
@@ -321,14 +337,14 @@ class TextLine {
 
 class Character {
 
-    private char characterValue;
+    private String characterValue;
     private int index;
     private boolean isCharacterPartOfPreviousWord;
     private boolean isFirstCharacterOfAWord;
     private boolean isCharacterAtTheBeginningOfNewLine;
     private boolean isCharacterCloseToPreviousWord;
 
-    public Character(char characterValue, int index, boolean isCharacterPartOfPreviousWord, boolean isFirstCharacterOfAWord, boolean isCharacterAtTheBeginningOfNewLine, boolean isCharacterPartOfASentence) {
+    public Character(String characterValue, int index, boolean isCharacterPartOfPreviousWord, boolean isFirstCharacterOfAWord, boolean isCharacterAtTheBeginningOfNewLine, boolean isCharacterPartOfASentence) {
         this.characterValue = characterValue;
         this.index = index;
         this.isCharacterPartOfPreviousWord = isCharacterPartOfPreviousWord;
@@ -338,7 +354,7 @@ class Character {
         if (PDFLayoutTextStripper.DEBUG) System.out.println(this.toString());
     }
 
-    public char getCharacterValue() {
+    public String getCharacterValue() {
         return this.characterValue;
     }
 
@@ -401,7 +417,7 @@ class CharacterFactory {
         this.isFirstCharacterOfAWord = this.isFirstCharacterOfAWord(textPosition);
         this.isCharacterAtTheBeginningOfNewLine = this.isCharacterAtTheBeginningOfNewLine(textPosition);
         this.isCharacterCloseToPreviousWord = this.isCharacterCloseToPreviousWord(textPosition);
-        char character = this.getCharacterFromTextPosition(textPosition);
+        String character = textPosition.getUnicode();
         int index = (int)textPosition.getX() / PDFLayoutTextStripper.OUTPUT_SPACE_CHARACTER_WIDTH_IN_PT;
         return new Character(character,
                              index,
@@ -451,14 +467,6 @@ class CharacterFactory {
         double previousTextEndXPosition = (previousTextXPosition + previousTextWidth);
         double numberOfSpaces = Math.abs(Math.round(textPosition2.getX() - previousTextEndXPosition));
         return numberOfSpaces;
-    }
-
-
-
-    private char getCharacterFromTextPosition(final TextPosition textPosition) {
-        String string = textPosition.getUnicode();
-        char character = string.charAt(0);
-        return character;
     }
 
     private TextPosition getPreviousTextPosition() {
